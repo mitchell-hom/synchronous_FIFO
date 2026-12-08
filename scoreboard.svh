@@ -2,9 +2,15 @@ class scoreboard extends uvm_scoreboard;
 	`uvm_component_utils(scoreboard);
 
 	uvm_analysis_imp #(packet, scoreboard) mAI;
-	int compare;
+	logic compare;
+    logic [global_constants::BUS_WIDTH-1:0] data_compare;
   	logic [global_constants::BUS_WIDTH-1:0] wr_queue[$];
     logic [global_constants::BUS_WIDTH-1:0] rd_queue[$];
+    logic wr_ack_queue[$];
+    logic wr_err_queue[$];
+    logic rd_ack_queue[$];
+    logic rd_err_queue[$];
+    logic sinit_queue[$];
 	
 	function new(string name, uvm_component parent);
 		super.new(name, parent);
@@ -19,39 +25,96 @@ class scoreboard extends uvm_scoreboard;
        	
 	// checking
 	virtual function void write(packet pkt);
-        print_pkt(pkt);
-		// TODO reset
-		if (pkt.SINIT) begin
-			// reset pointers
+       	// TODO: count
+        //print_pkt(pkt);
+        if (pkt.SINIT) begin
 			// reset memory
-			// reset outputs
-		end else begin			
-          	//// READ CHECKING ////
-          	// output read data/compare
-          	if (rd_queue.size() > 0) begin
-				compare = rd_queue.pop_front();
-				comp_DOUT(pkt, compare);
-			end
+            wr_ack_queue.delete();
+            wr_err_queue.delete();
+            wr_queue.delete();
+            rd_ack_queue.delete();
+            rd_err_queue.delete();
+          	rd_queue.delete();
           
-            if (pkt.WR_EN) begin
-				// successful write
-              	if (wr_queue.size() < global_constants::DEPTH) begin
-                  	wr_queue.push_back(pkt.DIN);
-				end // TODO: rejected write
-			end
+          	// case: write or read asserted during reset
+          	if (pkt.WR_EN) begin
+                wr_err_queue.push_back(1'b1);
+            end 
           
-            //// READ OPERATION ////
-            // register read command         
           	if (pkt.RD_EN) begin
-				// successful read
-              	if (wr_queue.size() > 0) begin
-                    // push to read queue                   
-                  	rd_queue.push_back(wr_queue.pop_front());
-				end // TODO: rejected read
-			end
+              	rd_err_queue.push_back(1'b1);
+            end
+          	
+			// reset outputs
+            sinit_queue.push_back(1'b1);
           
-          	// TODO: read and write at the same time
-		end // else
+		end else begin
+          	//// SINIT ////
+          	if (sinit_queue.size() > 0) begin	
+              	sinit_queue.pop_front();
+              
+                comp_FULL(pkt, 1'b0);
+                comp_DATA_COUNT(pkt, '0);
+                comp_WR_ACK(pkt, 1'b0);
+                comp_WR_ERR(pkt, 1'b0); 
+                comp_DOUT(pkt, 'b0);
+                comp_EMPTY(pkt, 1'b1);
+              
+              	// TODO: bug: shouldn't hard-code these; need to actually compare to values
+                comp_RD_ACK(pkt, 1'b0);
+                comp_RD_ERR(pkt, 1'b0);
+              
+            end else begin
+                //// HANDSHAKE CHECKING ////
+              	get_compare(wr_ack_queue, compare);
+                comp_WR_ACK(pkt, compare);
+             
+              	get_compare(wr_err_queue, compare); 
+                comp_WR_ERR(pkt, compare);
+            
+                get_compare(rd_ack_queue, compare);
+                comp_RD_ACK(pkt, compare);
+              
+                get_compare(rd_err_queue, compare);
+                comp_RD_ERR(pkt, compare);
+
+                //// READ CHECKING ////
+                // output read data/compare
+                if (rd_queue.size() > 0) begin
+                    data_compare = rd_queue.pop_front();
+                    comp_DOUT(pkt, data_compare);
+                end
+
+                //// WRITE OPERATION ////
+                if (pkt.WR_EN) begin
+                    // successful write
+                    if (wr_queue.size() < global_constants::DEPTH) begin
+                        wr_queue.push_back(pkt.DIN);
+                        wr_ack_queue.push_back(1);
+
+                    // failed write
+                    end else begin
+                        wr_err_queue.push_back(1); 	
+                    end // else
+                end
+
+                //// READ OPERATION ////
+                // register read command         
+                if (pkt.RD_EN) begin
+                    // successful read
+                    if (wr_queue.size() > 0) begin
+                        // push to read queue                   
+                        rd_queue.push_back(wr_queue.pop_front());
+                        rd_ack_queue.push_back(1);
+
+                    // failed read
+                    end else begin
+                        rd_err_queue.push_back(1);
+                    end
+                end
+
+            end // else
+        end // else
 	endfunction : write
        	
 	
@@ -66,8 +129,17 @@ class scoreboard extends uvm_scoreboard;
         $display("DOUT: %04b", pkt.DOUT);
        	$display("");
     endfunction : print_pkt
+  
+    virtual function void get_compare(inout logic queue[$], output logic compare);
+      	if (queue.size() > 0 ) begin
+            queue.pop_front();
+        	compare = 1;
+        end else begin
+          	compare = 0;
+        end
+    endfunction : get_compare
     
-	virtual function void comp_DATA_COUNT(packet pkt, int count);
+  virtual function void comp_DATA_COUNT(packet pkt, logic [global_constants::COUNT_BITS-1:0] count);
 		if (pkt.DATA_COUNT != count) begin
           `uvm_error("COUNT", $sformatf("DATA_COUNT is incorrect. Expected: %03b Actual: %03b", count, pkt.DATA_COUNT))
 		end else begin
@@ -75,7 +147,7 @@ class scoreboard extends uvm_scoreboard;
 		end
 	endfunction : comp_DATA_COUNT
 
-	virtual function void comp_DOUT(packet pkt, int compare);
+  virtual function void comp_DOUT(packet pkt, logic [global_constants::BUS_WIDTH-1:0] compare);
 		if (pkt.DOUT != compare) begin
           `uvm_error("DOUT", $sformatf("Incorrect data received. Expected: %04b Actual: %b", compare, pkt.DOUT))
 		end else begin
@@ -83,7 +155,7 @@ class scoreboard extends uvm_scoreboard;
 	    end 
 	endfunction
 	
-	virtual function void comp_EMPTY(packet pkt, int compare);
+  virtual function void comp_EMPTY(packet pkt, logic compare);
 		if (pkt.EMPTY != compare) begin
           `uvm_error("EMPTY", $sformatf("Incorrect data received. Expected: %01b Actual: %b", compare, pkt.EMPTY))
 		end else begin
@@ -91,7 +163,7 @@ class scoreboard extends uvm_scoreboard;
 	    end 
 	endfunction
 
-  	virtual function void comp_FULL(packet pkt, int compare);
+  virtual function void comp_FULL(packet pkt, logic compare);
 		if (pkt.FULL != compare) begin
           `uvm_error("FULL", $sformatf("Incorrect data received. Expected: %01b Actual: %b", compare, pkt.FULL))
 		end else begin
@@ -99,7 +171,7 @@ class scoreboard extends uvm_scoreboard;
 	    end 
 	endfunction
 	
-	virtual function void comp_RD_ACK(packet pkt, int compare);
+  virtual function void comp_RD_ACK(packet pkt, logic compare);
 		if (pkt.RD_ACK != compare) begin
 	        	`uvm_error("RD_ACK", $sformatf("Incorrect RD_ACK received. Expected: %01b Actual: %01b", compare, pkt.RD_ACK))
 		end else begin
@@ -107,7 +179,7 @@ class scoreboard extends uvm_scoreboard;
 	    end 
 	endfunction : comp_RD_ACK
 
-	virtual function void comp_RD_ERR(packet pkt, int compare);
+  virtual function void comp_RD_ERR(packet pkt, logic compare);
 		if (pkt.RD_ERR != compare) begin
 	        	`uvm_error("RD_ERR", $sformatf("Incorrect RD_ERR received. Expected: %01b Actual: %01b", compare, pkt.RD_ERR))
 		end else begin
@@ -115,7 +187,7 @@ class scoreboard extends uvm_scoreboard;
 	    end 
 	endfunction : comp_RD_ERR
 	
-	virtual function void comp_WR_ACK(packet pkt, int compare);
+  virtual function void comp_WR_ACK(packet pkt, logic compare);
 		if (pkt.WR_ACK != compare) begin
 	        	`uvm_error("WR_ACK", $sformatf("Incorrect WR_ACK received. Expected: %01b Actual: %01b", compare, pkt.WR_ACK))
 		end else begin
@@ -123,7 +195,7 @@ class scoreboard extends uvm_scoreboard;
 	    end 
 	endfunction : comp_WR_ACK
 
-	virtual function void comp_WR_ERR(packet pkt, int compare);
+  virtual function void comp_WR_ERR(packet pkt, logic compare);
 		if (pkt.WR_ERR != compare) begin
 	        	`uvm_error("WR_ERR", $sformatf("Incorrect WR_ERR received. Expected: %01b Actual: %01b", compare, pkt.WR_ERR))
 		end else begin
