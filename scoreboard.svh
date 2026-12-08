@@ -25,96 +25,82 @@ class scoreboard extends uvm_scoreboard;
        	
 	// checking
 	virtual function void write(packet pkt);
-       	// TODO: count
-        //print_pkt(pkt);
-        if (pkt.SINIT) begin
-			// reset memory
-            wr_ack_queue.delete();
-            wr_err_queue.delete();
-            wr_queue.delete();
-            rd_ack_queue.delete();
-            rd_err_queue.delete();
+      	//// HANDSHAKE CHECKING ////
+        // need to report a write/read error, even if SINIT was asserted
+      	// data out, data count, full, empty should be checked depending on
+      	// whether or not SINIT was asserted
+        get_compare(wr_ack_queue, compare);
+        comp_WR_ACK(pkt, compare);
+
+        get_compare(wr_err_queue, compare); 
+        comp_WR_ERR(pkt, compare);
+
+        get_compare(rd_ack_queue, compare);
+        comp_RD_ACK(pkt, compare);
+
+        get_compare(rd_err_queue, compare);
+        comp_RD_ERR(pkt, compare);
+     
+      	// reset operation
+      	if (pkt.SINIT) begin
+         	wr_queue.delete();
           	rd_queue.delete();
           
-          	// case: write or read asserted during reset
-          	if (pkt.WR_EN) begin
-                wr_err_queue.push_back(1'b1);
+          	sinit_queue.push_back(1);
+        end
+      
+      	// case: we reset last clock cycle
+      	if (sinit_queue.size() > 0) begin
+       		sinit_queue.pop_front();
+              
+          	// NEVER accepts a write if SINIT is asserted, even pass-thru
+            comp_FULL(pkt, 1'b0);
+            comp_EMPTY(pkt, 1'b1);
+            comp_DATA_COUNT(pkt, 0);
+            comp_DOUT(pkt, 0);
+          
+       	// case: we didn't reset last clock cycl
+        end else begin
+          	// COMPARE data count, full, empty        	
+          	if (rd_queue.size() > 0) begin
+            	comp_DOUT(pkt, rd_queue.pop_front());
             end 
           
-          	if (pkt.RD_EN) begin
-              	rd_err_queue.push_back(1'b1);
-            end
-          	
-			// reset outputs
-            sinit_queue.push_back(1'b1);
+          	// these should be ready by the next rising edge of clk
+          	comp_DATA_COUNT(pkt,wr_queue.size());
           
-		end else begin
-          	//// SINIT ////
-          	if (sinit_queue.size() > 0) begin	
-              	sinit_queue.pop_front();
+          	compare = (wr_queue.size() == global_constants::DEPTH) ? 1'b1 : 1'b0;
+            comp_FULL(pkt, compare);
+           
+          	compare = (wr_queue.size() == 0) ? 1'b1 : 1'b0;
+            comp_EMPTY(pkt, compare); 
+          
+          	// simultaneous read and write operation
+          	if (pkt.WR_EN && pkt.RD_EN) begin
+              	rd_queue.push_back(pkt.DIN);
+                wr_ack_queue.push_back(1'b1);
+              	rd_ack_queue.push_back(1'b1);
               
-                comp_FULL(pkt, 1'b0);
-                comp_DATA_COUNT(pkt, '0);
-                comp_WR_ACK(pkt, 1'b0);
-                comp_WR_ERR(pkt, 1'b0); 
-                comp_DOUT(pkt, 'b0);
-                comp_EMPTY(pkt, 1'b1);
-              
-              	// TODO: bug: shouldn't hard-code these; need to actually compare to values
-                comp_RD_ACK(pkt, 1'b0);
-                comp_RD_ERR(pkt, 1'b0);
-              
-            end else begin
-                //// HANDSHAKE CHECKING ////
-              	get_compare(wr_ack_queue, compare);
-                comp_WR_ACK(pkt, compare);
-             
-              	get_compare(wr_err_queue, compare); 
-                comp_WR_ERR(pkt, compare);
-            
-                get_compare(rd_ack_queue, compare);
-                comp_RD_ACK(pkt, compare);
-              
-                get_compare(rd_err_queue, compare);
-                comp_RD_ERR(pkt, compare);
-
-                //// READ CHECKING ////
-                // output read data/compare
-                if (rd_queue.size() > 0) begin
-                    data_compare = rd_queue.pop_front();
-                    comp_DOUT(pkt, data_compare);
+            // normal read or write 
+            // WRITE operation
+            end else if (pkt.WR_EN) begin
+              	if (wr_queue.size() < global_constants::DEPTH) begin
+                	wr_queue.push_back(pkt.DIN);
+                	wr_ack_queue.push_back(1'b1);
+            	end else begin
+                	wr_err_queue.push_back(1'b1);
+            	end
+          
+            // READ operation
+            end else if (pkt.RD_EN) begin
+              	if (wr_queue.size > 0) begin
+                    rd_queue.push_back(wr_queue.pop_front());
+                    rd_ack_queue.push_back(1'b1);
+                end else begin
+                    rd_err_queue.push_back(1'b1);
                 end
-
-                //// WRITE OPERATION ////
-                if (pkt.WR_EN) begin
-                    // successful write
-                    if (wr_queue.size() < global_constants::DEPTH) begin
-                        wr_queue.push_back(pkt.DIN);
-                        wr_ack_queue.push_back(1);
-
-                    // failed write
-                    end else begin
-                        wr_err_queue.push_back(1); 	
-                    end // else
-                end
-
-                //// READ OPERATION ////
-                // register read command         
-                if (pkt.RD_EN) begin
-                    // successful read
-                    if (wr_queue.size() > 0) begin
-                        // push to read queue                   
-                        rd_queue.push_back(wr_queue.pop_front());
-                        rd_ack_queue.push_back(1);
-
-                    // failed read
-                    end else begin
-                        rd_err_queue.push_back(1);
-                    end
-                end
-
-            end // else
-        end // else
+            end
+    	end
 	endfunction : write
        	
 	
