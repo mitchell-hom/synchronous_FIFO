@@ -54,7 +54,7 @@ class scoreboard extends uvm_scoreboard;
             comp_DOUT(pkt, 0);
           
        	// case: we didn't reset last clock cycle
-        end else if (!pkt.SINIT) begin
+        end else begin
           	// COMPARE data, count, full, empty        	
           	if (rd_queue.size() > 0) begin
             	comp_DOUT(pkt, rd_queue.pop_front());
@@ -68,37 +68,30 @@ class scoreboard extends uvm_scoreboard;
            
           	compare = (wr_queue.size() == 0) ? 1'b1 : 1'b0;
             comp_EMPTY(pkt, compare); 
+        end
           
-          	/*
-          	// simultaneous read and write operation
-          	if (pkt.WR_EN && pkt.RD_EN) begin
-              	rd_queue.push_back(pkt.DIN);
-                wr_ack_queue.push_back(1'b1);
-             	rd_ack_queue.push_back(1'b1);
-              
-            // normal read or write 
-            // WRITE operation
-            end else*/ if (pkt.WR_EN) begin
-              if (wr_queue.size() < global_constants::DEPTH || pkt.) begin
-                	wr_queue.push_back(pkt.DIN);
-                	wr_ack_queue.push_back(1'b1);
-            	end else begin
-                	wr_err_queue.push_back(1'b1);
-            	end
-          
-            // READ operation
-            end //else 
-            if (pkt.RD_EN) begin
-              	if (wr_queue.size > 0) begin
-                    rd_queue.push_back(wr_queue.pop_front());
-                    rd_ack_queue.push_back(1'b1);
-                end else begin
-                    rd_err_queue.push_back(1'b1);
-                end
+      	// READ/WRITE operations; need to be carried out even on first edge after reset
+      	if (pkt.WR_EN && !pkt.SINIT) begin
+        	// need OR RD_EN to cover pass-thru when full
+            if (wr_queue.size() < global_constants::DEPTH || pkt.RD_EN) begin
+            	wr_queue.push_back(pkt.DIN);
+               	wr_ack_queue.push_back(1'b1);
+           	end else begin
+                wr_err_queue.push_back(1'b1);
             end
+        end
+          
+        // READ operation
+      	if (pkt.RD_EN && !pkt.SINIT) begin
+        	if (wr_queue.size > 0) begin
+            	rd_queue.push_back(wr_queue.pop_front());
+                rd_ack_queue.push_back(1'b1);
+            end else begin
+                rd_err_queue.push_back(1'b1);
+            end
+        end
           
         // device reset
-    	end //else if (pkt.SINIT) begin
       // TODO: BUG HERE? if we have two SINITs consecutively like at the beginning?
       	if (pkt.SINIT) begin
          	wr_queue.delete();
