@@ -6,7 +6,7 @@
 this is because of the flagging for the FIFO being full, which updates the timestep AFTER
 the data is latched */
 
-module DS256 (	input [global_constants::BUS_WIDTH-1:0] DIN,
+module DS256 (input [global_constants::BUS_WIDTH-1:0] DIN,
 		input WR_EN,
 		input RD_EN,
 		input CLK,
@@ -38,10 +38,24 @@ module DS256 (	input [global_constants::BUS_WIDTH-1:0] DIN,
 			EMPTY <= 1;
 			FULL <= 0;
             WR_ACK <= 0;
-          	WR_ERR <= 0;
+          	//WR_ERR <= 0;
           	RD_ACK <= 0;
-          	RD_ERR <= 0;
+          	//RD_ERR <= 0;
           	DATA_COUNT <= 0;
+          
+          	if (WR_EN) begin
+            	WR_ERR <= 1;
+            end else begin
+              	WR_ERR <= 0;
+            end
+          	
+          	if (RD_EN) begin
+            	RD_ERR <= 1;
+          	end else begin
+              	RD_ERR <= 0;
+            end
+          
+          	DOUT <= 0;
 
 		// no SINIT; normal operation
 		end else begin
@@ -51,16 +65,53 @@ module DS256 (	input [global_constants::BUS_WIDTH-1:0] DIN,
           	RD_ACK <= 0;
           	RD_ERR <= 0;
           
-          	// both enabled; error
-          	if (WR_EN & RD_EN) begin
-            	WR_ACK <= 0;
-              	WR_ERR <= 1;
-              	RD_ACK <= 0;
-              	RD_ERR <= 1;
+          
+          	// write and read simulatneously
+          	if (WR_EN && RD_EN) begin
+              	// if it's full, it should still support pass-thru
+              	// if it's full, we need to read first, then write;
+              	// in case of empty fifo, we need to write first then read
+                // (this also covers all other cases)
+              	if (count == global_constants::DEPTH) begin
+                	WR_ERR <= 0;
+                  	WR_ACK <= 1;
+                  
+                  	// read
+					DOUT <= array[rPtr];
+
+					// update pointer
+                  	rPtr <= (rPtr > global_constants::DEPTH-2) ? 0 : rPtr + 1;
+
+					// set output pins
+					RD_ACK <= 1;
+					RD_ERR <= 0;
+                  
+                  	// write
+                  	array[wPtr] <= DIN;
+                  	wPtr <= (wPtr > global_constants::DEPTH-2) ? 0 : rPtr + 1;
+                  
+                // case: not full
+                end else begin
+                  	// write
+                  	array[wPtr] = DIN; // need blocking so we assign immediately
+                    wPtr <= (wPtr > global_constants::DEPTH-2) ? 0 : wPtr + 1;   
+                 
+                  	// set output pins
+                  	WR_ERR <= 0;
+                  	WR_ACK <= 1;
+                  
+                  	// read
+					DOUT <= array[rPtr];
+                  	rPtr <= (rPtr > global_constants::DEPTH-2) ? 0 : rPtr + 1;
+
+					// set output pins
+					RD_ACK <= 1;
+					RD_ERR <= 0;
+                end
 			// WRITE operation
-          	end else if (WR_EN) begin
+            end else if (WR_EN) begin
 				// ERRORS
-              if (count == global_constants::DEPTH) begin // TODO >=
+              	if (count == global_constants::DEPTH) begin // TODO >=
 					WR_ERR <= 1;
 					WR_ACK <= 0;
 				// no error; do a write
@@ -87,10 +138,10 @@ module DS256 (	input [global_constants::BUS_WIDTH-1:0] DIN,
                     	FULL <= 0;
                     	EMPTY <= 0;
                 	end // full/empty handshaking  
-				end // no error
-              
+				end // no error  
+          
             // READ operation
-			end else if (RD_EN) begin
+            end else if (RD_EN) begin
 				// ERRORS
               	if (count == 0) begin // TODO <=
 					RD_ERR <= 1;
