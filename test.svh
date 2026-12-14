@@ -1,5 +1,5 @@
-class base_test extends uvm_test;
-	`uvm_component_utils(base_test)
+class test extends uvm_test;
+	`uvm_component_utils(test)
 
 	environment Ienvironment;
 
@@ -44,4 +44,4 @@ class base_test extends uvm_test;
 		// can end now
 		phase.drop_objection(this); 
 	endtask : run_phase
-endclass : base_test
+endclass : test
