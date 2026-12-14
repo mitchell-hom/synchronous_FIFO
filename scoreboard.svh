@@ -41,8 +41,6 @@ class scoreboard extends uvm_scoreboard;
         get_compare(rd_err_queue, compare);
         comp_RD_ERR(pkt, compare);
       
-      	// TODO: increment, check data count and full/empty
-      
       	// case: we reset last clock cycle
       	if (sinit_queue.size() > 0) begin
        		sinit_queue.pop_front();
@@ -61,7 +59,7 @@ class scoreboard extends uvm_scoreboard;
             end 
           
           	// these should be ready by the next rising edge of clk
-          	comp_DATA_COUNT(pkt,wr_queue.size());
+            comp_DATA_COUNT(pkt, wr_queue.size());
           
           	compare = (wr_queue.size() == global_constants::DEPTH) ? 1'b1 : 1'b0;
             comp_FULL(pkt, compare);
@@ -92,7 +90,6 @@ class scoreboard extends uvm_scoreboard;
         end
           
         // device reset
-      // TODO: BUG HERE? if we have two SINITs consecutively like at the beginning?
       	if (pkt.SINIT) begin
          	wr_queue.delete();
           	rd_queue.delete();
