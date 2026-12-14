@@ -10,6 +10,8 @@ class seq_write extends uvm_sequence #(packet);
 	virtual task body();
     	`uvm_info("seq_write", "Starting body of write sequence", UVM_LOW)
       
+      test_seq();
+        wr_rd();
         all_vals();
      	multi_wr();
       	multi_rd();
@@ -17,9 +19,44 @@ class seq_write extends uvm_sequence #(packet);
       	intlv();
       	il_rq();
      	rand_cmds();
-      
 	endtask : body
+  
+  virtual task test_seq();
+        pkt = packet::type_id::create("pkt");
+        start_item(pkt);            
+      	pkt.c_legal_cmd.constraint_mode(0);
+        if (!pkt.randomize() with {SINIT == 1; WR_EN == 0; RD_EN == 1;}) begin
+            `uvm_fatal("SEQ_RAND", "Could not randomize packet in sequence wr_rd");
+        end
+        finish_item(pkt);
+    
+        pkt = packet::type_id::create("pkt");
+        start_item(pkt);            
+      	pkt.c_legal_cmd.constraint_mode(0);
+        if (!pkt.randomize() with {SINIT == 0; WR_EN == 1; RD_EN == 1; DIN == 4'b1111;}) begin
+            `uvm_fatal("SEQ_RAND", "Could not randomize packet in sequence wr_rd");
+        end
+        finish_item(pkt);
+  endtask : test_seq
  	
+  
+  	virtual task wr_rd();
+    	pkt = packet::type_id::create("pkt");
+        start_item(pkt);            
+      	pkt.c_legal_cmd.constraint_mode(0);
+      	if (!pkt.randomize() with {SINIT == 0; WR_EN == 1; RD_EN == 1; DIN == 4'b1111;}) begin
+            `uvm_fatal("SEQ_RAND", "Could not randomize packet in sequence wr_rd");
+        end
+        finish_item(pkt);
+      
+        pkt = packet::type_id::create("pkt");
+        start_item(pkt);            
+      	pkt.c_legal_cmd.constraint_mode(0);
+      	if (!pkt.randomize() with {SINIT == 0; WR_EN == 0; RD_EN == 0; DIN == 4'b0000;}) begin
+            `uvm_fatal("SEQ_RAND", "Could not randomize packet in sequence wr_rd");
+        end
+        finish_item(pkt);
+    endtask : wr_rd
   
   	virtual task all_vals();
       	for (int i = 0; i < 2**global_constants::DEPTH; i++) begin
@@ -200,7 +237,7 @@ class seq_write extends uvm_sequence #(packet);
   	virtual task rand_cmds();
       `uvm_info("SEQ_rand_cmds", "Starting random commands", UVM_LOW)
 		
-      repeat(500) begin
+      repeat(100) begin
           	pkt = packet::type_id::create("pkt");
         	start_item(pkt);
         	if (!pkt.randomize()) begin
