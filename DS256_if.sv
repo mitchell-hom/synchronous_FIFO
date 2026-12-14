@@ -39,6 +39,6 @@ interface DS256_if(input bit CLK);
 		input RD_ERR;
 	endclocking : mon_cb
   
-	modport mon_mp (clocking mon_cb);
-    	modport drv_mp (clocking drv_cb);
-endinterface : DS256_ifndinterface : DS256_if
+    modport mon_mp (clocking mon_cb);
+    modport drv_mp (clocking drv_cb);
+endinterface : DS256_if
