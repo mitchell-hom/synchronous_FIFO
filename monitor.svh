@@ -27,7 +27,7 @@ class monitor extends uvm_monitor;
 		// class's run phase
 		forever begin
 			// wait for edge of clock, then sample
-			@(vIf.mon_mp.mon_cb); 
+          	@(vIf.mon_mp.mon_cb); 
 			
 			// instantiate packet
 			pkt = packet::type_id::create("pkt");
@@ -40,7 +40,7 @@ class monitor extends uvm_monitor;
 			pkt.WR_EN = vIf.mon_mp.mon_cb.WR_EN;
 			pkt.RD_EN = vIf.mon_mp.mon_cb.RD_EN; 
 			//pkt.CLK = vIf.mon_mp.mon_cb.CLK;
-			pkt.CLK = vIf.CLK;
+          	pkt.CLK = vIf.CLK;
 			pkt.SINIT = vIf.mon_mp.mon_cb.SINIT;
 			pkt.FULL = vIf.mon_mp.mon_cb.FULL;
 			pkt.DATA_COUNT = vIf.mon_mp.mon_cb.DATA_COUNT;
