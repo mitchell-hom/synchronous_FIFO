@@ -1,4 +1,5 @@
 class packet extends uvm_sequence_item;
+  		// TODO are these supposed to be logic???
 	rand bit [BUS_WIDTH-1:0] DIN;
         rand bit WR_EN;
         rand bit RD_EN;
