@@ -141,4 +141,8 @@ class cov extends uvm_component;
   		wr_din_cross : cross cp_DIN, cp_WR_EN;
   		rd_dout_cross : cross cp_DOUT, cp_RD_EN;
     endgroup : all_pins
+  
+  	// SVA's
+  	// assert
+  	// cover
 endclass : cov
